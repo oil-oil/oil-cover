@@ -6,6 +6,8 @@
 
 | 产品 | 文件 | 用法 |
 | --- | --- | --- |
+| Oil UI | `oil-ui.png` | Oil UI、Oil UI Pro、前端 UI 设计与规范治理主题 |
+| Oil Studio | `oil-studio.png` | Oil Studio 录屏剪辑工具主题 |
 | 飞书 / Lark | `feishu.png` | 飞书 CLI、飞书多维表格、飞书文档和 Lark 工作流主题 |
 | OpenAI | `openai.png` | OpenAI、ChatGPT、Codex 生态主题的辅助识别 |
 | Codex | `codex-openai.png` | Codex、Coding Agent、代码工作流主题的主视觉锚点 |
@@ -14,6 +16,8 @@
 | Anthropic | `anthropic.png` | Anthropic 公司或模型生态主题 |
 | Cursor | `cursor.png` | Cursor、IDE 对比、AI 编程工具主题 |
 | Gemini | `gemini.png` | Gemini、Google AI、模型对比主题 |
+| Nano Banana / Nano Banana 3 | `nano-banana.png` | Nano Banana、Nano Banana 3、多图层拆解与 AI 图像生成主题 |
+| Antigravity | `antigravity.png` | Antigravity 桌面端 AI Agent、Google Agent 教程与实操主题 |
 | Grok | `grok.png` | Grok、xAI、模型对比主题 |
 | DeepSeek | `deepseek.png`、`deepseek.svg` | DeepSeek 模型与工具主题，通过 `--logo` 显式传入 |
 | Hypit | `hypit.png`、`hypit.svg` | Hypit 视频制作主题，通过 `--logo` 显式传入 |
@@ -27,6 +31,8 @@
 | GitHub | `github.png` | GitHub、仓库、Issue、PR、Actions 和协作开发主题 |
 | Ego Lite | `ego-lite.png` | ego-browser、Ego Lite 浏览器、浏览器自动化主题 |
 | Selector | `selector.png` | Selector、Visual Element Picker、元素选择器和网页元素定位主题 |
+| 函子Zion / Zion | `zion.png` | 函子Zion、Functorz、全栈无代码小程序与 Web 应用搭建主题 |
+| MiniMax | `minimax.png`、`minimax.svg` | MiniMax、MiniMax M4 模型实测与多模态开发主题 |
 
 ## 使用规则
 
@@ -52,3 +58,6 @@
 - Grok 图标：本机已安装 Grok Skill 的 `assets/grok-icon.svg`；转换为 640×640 RGBA PNG 后归档
 - Simple Icons CDN：`https://cdn.simpleicons.org/`
 - 飞书 / Lark 图标：本机已安装的 `/Applications/Lark.app/Contents/Resources/app.icns`；转换为 640×640 RGBA PNG 后归档
+- 函子Zion 图标：`https://zion-static-public.functorz.com/zion-favicon.png`；转换为 640×640 RGBA PNG 后归档
+- Nano Banana 图标：3D 雕塑金香蕉与 `gemini.png` 四角星芒合成的 640×640 透明背景 RGBA PNG（见 `assets/product-logos/nano-banana.source.md`）
+- MiniMax 图标：核对官方站点 `https://www.minimax.io` / `https://github.com/MiniMax-AI` 官方波形标识一致，长期资产使用 Lobe Icons `minimax-color` 640×640 透明背景 RGBA PNG 及 SVG

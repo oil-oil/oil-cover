@@ -30,7 +30,7 @@ class CoverGuardTests(unittest.TestCase):
         args.image_model = "test/custom-image-model"
         messages = COVER.build_analysis_messages(args, [], [], None, "", "")
         self.assertIn("Zenmux test/custom-image-model", messages[0]["content"])
-        self.assertIn("16%-22%", messages[0]["content"])
+        self.assertIn("20%-26%", messages[0]["content"])
         self.assertIn("NO pill capsule", messages[0]["content"])
         self.assertIn("tell test/custom-image-model", messages[1]["content"][0]["text"])
         self.assertNotIn("openai/gpt-image-2.", messages[0]["content"])
@@ -86,6 +86,129 @@ class CoverGuardTests(unittest.TestCase):
     def test_title_brand_wins_over_topic_and_subtitles(self):
         manifest, _ = self.run_pipeline(title="Grok 实操", topic="Codex 辅助开发")
         self.assertEqual([item["label"] for item in manifest["logos"]], ["logo_01_grok"])
+
+    def test_nano_banana_brand_matches_nano_banana_logo(self):
+        for title in ("Nano Banana 3 实测", "Nano Banana 多图层玩法"):
+            with self.subTest(title=title):
+                manifest, _ = self.run_pipeline(title=title, topic="Gemini 生图对比")
+                self.assertEqual([item["label"] for item in manifest["logos"]], ["logo_01_nano-banana"])
+
+    def test_analysis_prompt_forbids_fake_checklist_cards(self):
+        with patch.object(sys, "argv", ["generate_oil_cover.py", "--image", "source.png"]):
+            args = COVER.parse_args()
+        messages = COVER.build_analysis_messages(args, [], [], None, "", "")
+        self.assertIn("fake white macOS checklist", messages[0]["content"])
+        self.assertIn("low-saturation harmonious color", messages[0]["content"])
+
+    def test_no_logo_prompt_avoids_logo_lockup_conflict_and_switches_when_logo_supplied(self):
+        with patch.object(sys, "argv", ["generate_oil_cover.py", "--image", "source.png"]):
+            args = COVER.parse_args()
+        no_logo_msgs = COVER.build_analysis_messages(args, [], [], None, "", "")
+        system_no_logo = no_logo_msgs[0]["content"]
+        user_no_logo = no_logo_msgs[1]["content"][0]["text"]
+        self.assertIn("text-only refined brand wordmark", system_no_logo)
+        self.assertIn("STRICTLY NO icon", system_no_logo)
+        self.assertNotIn("logo lockup", system_no_logo.lower())
+        self.assertIn("text-only refined brand wordmark", user_no_logo)
+        self.assertNotIn("small product logo + brand name", user_no_logo.lower())
+
+        logo_ref = [{"label": "logo_01_oil-ui", "path": str(ROOT / "assets/product-logos/oil-ui.png")}]
+        with_logo_msgs = COVER.build_analysis_messages(args, [], logo_ref, None, "", "")
+        self.assertIn("verified supplied product logo image", with_logo_msgs[0]["content"])
+        self.assertIn("verified product logo", with_logo_msgs[1]["content"][0]["text"])
+
+    def test_analysis_prompt_requires_direct_plain_cover_copy(self):
+        with patch.object(sys, "argv", ["generate_oil_cover.py", "--image", "source.png"]):
+            args = COVER.parse_args()
+        messages = COVER.build_analysis_messages(args, [], [], None, "", "")
+        user_text = messages[1]["content"][0]["text"]
+        self.assertIn("direct and plain-spoken", user_text)
+        self.assertIn("subtitle never rescues a vague main title", user_text)
+        self.assertIn("direct and plain-spoken", messages[0]["content"] if "direct and plain-spoken" in messages[0]["content"] else user_text)
+        for banned in ("真实项目实测", "全流程实战"):
+            self.assertIn(banned, user_text)
+        # Direct-first principle present in all three docs, no suspense backdoor.
+        for name in ("SKILL.md", "references/cover-rules.md", "references/agent-native-flow.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("第一原则：直白", text if "第一原则" in text else (ROOT / name).read_text(encoding="utf-8")) if name != "references/agent-native-flow.md" else self.assertIn("直白第一", text)
+            self.assertNotIn("副标题必须同时点明", text)
+
+    def test_analysis_prompt_enforces_gallery_abstract_mist_and_pure_black_headline_rules(self):
+        with patch.object(sys, "argv", ["generate_oil_cover.py", "--image", "source.png"]):
+            args = COVER.parse_args()
+        messages = COVER.build_analysis_messages(args, [], [], None, "", "")
+        system_text = messages[0]["content"]
+        user_text = messages[1]["content"][0]["text"]
+        for bad_trigger in ("twilight slate", "warm pale gold", "strictly NO Songti", "Editorial Accent Ink"):
+            self.assertNotIn(bad_trigger, system_text)
+            self.assertNotIn(bad_trigger, user_text)
+        for required_cue in (
+            "fine-art gallery paper grain",
+            "abstract watercolor/pigment mist washes",
+            "ZERO mountains",
+            "ZERO pine trees",
+            "ZERO branches/leaves/foliage",
+            "ZERO generic SaaS radial gradient orbs",
+            "ZERO circular purple/orange/blue glow blobs",
+            "STRICTLY NO colored headline text",
+            "ZERO blue text",
+            "20%-26%",
+            "Editorial Marker Wash",
+            "Editorial Key-Insight",
+        ):
+            self.assertIn(required_cue, system_text)
+        self.assertIn("STRICTLY NO colored headline text", user_text)
+        self.assertIn("Editorial Marker Wash ONLY", user_text)
+
+    def test_pure_black_headline_and_gallery_mist_backfill_is_idempotent(self):
+        manifest, analysis = self.run_pipeline(
+            title="AI写网页 少点AI味",
+            prompt='Title text: "AI写网页 少点AI味". Use bold editorial Chinese display serif on a light background with grid.',
+        )
+        for item in analysis["prompts"].values():
+            text = item["prompt"]
+            self.assertIn("STRICTLY NO colored headline text", text)
+            self.assertIn("ZERO mountains", text)
+            self.assertIn("ZERO generic SaaS radial gradient orbs", text)
+            self.assertIn("Screen cleanup guard:", text)
+            self.assertNotIn("Editorial Accent Ink", text)
+        before = copy.deepcopy(analysis["prompts"])
+        args = type("Args", (), {"title": "AI写网页 少点AI味", "default_creator_portrait": False, "allow_subtitle": True})()
+        COVER.apply_script_guards(args, analysis, Path(manifest["analysis_path"]).parent, [])
+        self.assertEqual(analysis["prompts"], before)
+
+    def test_frame_selection_decouples_visual_gallery_priority_from_url_and_price_cleanup(self):
+        with patch.object(sys, "argv", ["generate_oil_cover.py", "--image", "source.png"]):
+            args = COVER.parse_args()
+        messages = COVER.build_analysis_messages(args, [], [], None, "", "")
+        system_text = messages[0]["content"]
+        user_text = messages[1]["content"][0]["text"]
+        self.assertIn("prioritize high-impact multi-card visual showcase galleries", system_text)
+        self.assertIn("NEVER downgrade from the visually strongest gallery or full-workspace frame", system_text)
+        self.assertIn("Decouple frame selection from text cleanup", user_text)
+        self.assertIn("NEVER reject or downgrade from the visually strongest gallery or full-workspace frame", user_text)
+        self.assertNotIn("Actively AVOID frames showing pricing/membership tables", user_text)
+        self.assertNotIn("without pricing tables", system_text)
+        self.assertNotIn("without pricing grids", user_text)
+
+        rules_text = (ROOT / "references/cover-rules.md").read_text(encoding="utf-8")
+        self.assertIn("选帧与清洗解耦", rules_text)
+        self.assertIn("严禁因地址栏网址或角落小号定价字样降级选帧", rules_text)
+        self.assertNotIn("不要为了凑多卡片而选带价格表的首页", rules_text)
+        self.assertNotIn("严禁优先挑选含会员定价数字", rules_text)
+
+    def test_no_logo_guard_replaces_accidental_logo_lockup_idempotently(self):
+        manifest, analysis = self.run_pipeline(
+            title="多Agent协作 从0到1上手",
+            prompt='Title text: "多Agent协作 从0到1上手". Top-left features small independent Orca logo lockup.',
+        )
+        for item in analysis["prompts"].values():
+            self.assertNotIn("logo lockup", item["prompt"].lower())
+            self.assertIn("text-only wordmark (no icon)", item["prompt"])
+        before = copy.deepcopy(analysis["prompts"])
+        args = type("Args", (), {"title": "多Agent协作 从0到1上手", "default_creator_portrait": False, "allow_subtitle": True})()
+        COVER.apply_script_guards(args, analysis, Path(manifest["analysis_path"]).parent, [])
+        self.assertEqual(analysis["prompts"], before)
 
     def test_missing_primary_asset_does_not_select_the_topic_brand(self):
         logo_dir = self.work / "logos"
@@ -269,6 +392,71 @@ class CoverGuardTests(unittest.TestCase):
         self.assertEqual(state_payload["aspects"]["3x4"]["status"], "generated")
         self.assertEqual(state_payload["aspects"]["4x3"]["status"], "generated")
         self.assertNotIn("16x9", state_payload["aspects"])
+
+    def test_logo_icon_only_guard_triggers_when_title_contains_logo_brand(self):
+        minimax_logo = ROOT / "assets/product-logos/minimax.png"
+        logo_ref = [{"label": "logo_01_minimax", "path": str(minimax_logo)}]
+        with patch.object(
+            sys,
+            "argv",
+            ["generate_oil_cover.py", "--image", "source.png", "--title", "MiniMax M4 效果如何？"],
+        ):
+            args = COVER.parse_args()
+        msgs = COVER.build_analysis_messages(args, [], logo_ref, None, "", "")
+        self.assertIn("icon-only", msgs[0]["content"])
+        self.assertIn("STRICTLY DO NOT render or repeat the brand or model name text", msgs[0]["content"])
+        self.assertIn("icon-only", msgs[1]["content"][0]["text"])
+        self.assertIn("STRICTLY NO repeated brand or model name text", msgs[1]["content"][0]["text"])
+
+        manifest, analysis = self.run_pipeline(
+            title="MiniMax M4 效果如何？",
+            extra=("--logo", str(minimax_logo)),
+            prompt='Title text: "MiniMax M4 效果如何？". Place small product logo + small brand name above line 1.',
+        )
+        self.assertEqual(analysis["title"]["line_breaks"], ["MiniMax M4", "效果如何？"])
+        for item in analysis["prompts"].values():
+            text = item["prompt"]
+            self.assertIn("icon-only", text)
+            self.assertIn("STRICTLY DO NOT render or repeat the brand or model name text", text)
+            self.assertNotIn("logo + small brand name", text.lower())
+        before = copy.deepcopy(analysis["prompts"])
+        guard_args = type(
+            "Args",
+            (),
+            {"title": "MiniMax M4 效果如何？", "default_creator_portrait": False, "allow_subtitle": True},
+        )()
+        COVER.apply_script_guards(guard_args, analysis, Path(manifest["analysis_path"]).parent, manifest["logos"])
+        self.assertEqual(analysis["prompts"], before)
+
+        # Case-, space-, and hyphen-insensitive matching.
+        self.assertTrue(COVER.title_contains_logo_brand("mini-max M4 真实体验", logo_ref))
+        nano_ref = [{"label": "logo_01_nano-banana", "path": str(ROOT / "assets/product-logos/nano-banana.png")}]
+        self.assertTrue(COVER.title_contains_logo_brand("Nano Banana 3 实测怎么样？", nano_ref))
+
+    def test_logo_icon_only_guard_does_not_trigger_when_title_omits_logo_brand(self):
+        minimax_logo = ROOT / "assets/product-logos/minimax.png"
+        logo_ref = [{"label": "logo_01_minimax", "path": str(minimax_logo)}]
+        with patch.object(
+            sys,
+            "argv",
+            ["generate_oil_cover.py", "--image", "source.png", "--title", "AI写网页 少点AI味"],
+        ):
+            args = COVER.parse_args()
+        msgs = COVER.build_analysis_messages(args, [], logo_ref, None, "", "")
+        self.assertIn("verified supplied product logo image + refined small brand name", msgs[0]["content"])
+        self.assertNotIn("icon-only", msgs[0]["content"])
+        self.assertNotIn("icon-only", msgs[1]["content"][0]["text"])
+
+        _, analysis = self.run_pipeline(
+            title="AI写网页 少点AI味",
+            extra=("--logo", str(minimax_logo)),
+            prompt='Title text: "AI写网页 少点AI味". Place product logo + refined small brand name above line 1.',
+        )
+        for item in analysis["prompts"].values():
+            text = item["prompt"]
+            self.assertNotIn("icon-only", text)
+            self.assertNotIn("STRICTLY DO NOT render or repeat the brand or model name text", text)
+            self.assertIn("Product identity guard:", text)
 
 
 if __name__ == "__main__":
